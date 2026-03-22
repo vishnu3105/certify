@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Certify — Certificate Verifier</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<nav>
+  <div class="nav-inner">
+    <a class="logo" href="#">certi<span>fy</span></a>
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-page="verify" onclick="switchPage('verify')">Verify</button>
+      <button class="nav-tab" data-page="database" onclick="switchPage('database')">Database</button>
+    </div>
+  </div>
+</nav>
+
+<div class="page active" id="page-verify">
+  <div class="wrapper">
+    <div class="page-header">
+      <div class="page-tag">OCR Powered</div>
+      <h1 class="page-title">Verify a Certificate</h1>
+      <p class="page-sub">Upload a certificate image — we'll extract the text and match it against the database.</p>
+    </div>
+
+    <div class="upload-zone" id="dropZone">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="upload-title">Drop your certificate here</div>
+      <div class="upload-sub">or <span onclick="document.getElementById('fileInput').click()">browse files</span> — PNG, JPG supported</div>
+      <input type="file" id="fileInput" accept="image/*" style="display:none">
+    </div>
+
+    <div class="preview-wrap" id="previewWrap">
+      <img id="previewImg" src="" alt="Certificate preview">
+      <button class="preview-remove" onclick="removeFile()">✕ Remove</button>
+    </div>
+
+    <button class="btn btn-primary btn-full" id="verifyBtn" style="margin-top:16px;" disabled onclick="runVerification()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      Verify Certificate
+    </button>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-steps" style="margin-bottom:16px;">
+        <div class="progress-step" id="step0"><div class="step-dot"></div>Initializing OCR engine</div>
+        <div class="progress-step" id="step1"><div class="step-dot"></div>Loading language model</div>
+        <div class="progress-step" id="step2"><div class="step-dot"></div>Extracting text from image</div>
+        <div class="progress-step" id="step3"><div class="step-dot"></div>Parsing certificate fields</div>
+        <div class="progress-step" id="step4"><div class="step-dot"></div>Matching against database</div>
+      </div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    </div>
+
+    <div class="result-wrap" id="resultWrap">
+      <div class="result-header" id="resultHeader">
+        <div class="result-icon" id="resultIcon"></div>
+        <div>
+          <div class="result-status" id="resultStatus"></div>
+          <div class="result-sub" id="resultSub"></div>
+        </div>
+        <div class="result-badge" id="resultBadge"></div>
+      </div>
+      <div class="result-body">
+        <div id="fieldsContainer"></div>
+      </div>
+      <div class="raw-section" style="padding:0 0 4px;">
+        <button class="raw-toggle" id="rawToggle" onclick="toggleRaw()">▸ Show extracted text</button>
+        <div class="raw-box" id="rawBox"></div>
+      </div>
+    </div>
+
+    <div style="margin-top:40px; padding:20px 24px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg);">
+      <div class="section-title" style="font-size:13px; color:var(--text-muted);">How it works</div>
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:20px; font-size:13px; color:var(--text-muted);">
+        <div><div style="color:var(--accent); font-weight:700; margin-bottom:4px; font-family:'DM Mono',monospace; font-size:11px;">01 — UPLOAD</div>Upload any certificate image (PNG or JPG)</div>
+        <div><div style="color:var(--accent); font-weight:700; margin-bottom:4px; font-family:'DM Mono',monospace; font-size:11px;">02 — EXTRACT</div>Tesseract OCR reads and extracts all text</div>
+        <div><div style="color:var(--accent); font-weight:700; margin-bottom:4px; font-family:'DM Mono',monospace; font-size:11px;">03 — VERIFY</div>Parsed fields matched against the database</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="page-database">
+  <div class="wrapper">
+    <div class="page-header">
+      <div class="page-tag">Admin Panel</div>
+      <h1 class="page-title">Certificate Database</h1>
+      <p class="page-sub">Manage the records used for verification. Add a certificate here first, then verify it on the Verify page.</p>
+    </div>
+
+    <div class="db-stats">
+      <div class="stat-card"><div class="stat-val" id="statTotal">0</div><div class="stat-label">Total certs</div></div>
+      <div class="stat-card"><div class="stat-val" id="statIssuers">0</div><div class="stat-label">Issuers</div></div>
+      <div class="stat-card"><div class="stat-val" id="statRecent">0</div><div class="stat-label">Last 90 days</div></div>
+    </div>
+
+    <div class="card" style="padding:0; overflow:hidden;">
+      <table class="cert-table">
+        <thead>
+          <tr>
+            <th>Certificate ID</th>
+            <th>Holder name</th>
+            <th>Issuer</th>
+            <th>Date</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="certTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:28px;">
+      <div class="section-title">Add new certificate</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Certificate ID *</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" class="form-input" id="addId" placeholder="e.g. COUR-2024-0042" style="flex:1;">
+            <button class="btn btn-ghost btn-sm" onclick="generateId()" style="white-space:nowrap;">Auto</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Holder Name *</label>
+          <input type="text" class="form-input" id="addName" placeholder="e.g. Jane Smith">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Course / Programme *</label>
+        <input type="text" class="form-input" id="addCourse" placeholder="e.g. Python for Everybody">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Issuing Body *</label>
+          <input type="text" class="form-input" id="addIssuer" placeholder="e.g. Coursera">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Issue Date *</label>
+          <input type="date" class="form-input" id="addDate">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Grade / Status</label>
+        <input type="text" class="form-input" id="addGrade" placeholder="e.g. Distinction, Pass, Complete">
+      </div>
+      <button class="btn btn-primary" onclick="addCertificate()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add to Database
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/tesseract.js@5.0.3/dist/tesseract.min.js"></script>
+<script src="js/app.js"></script>
+<div id="editModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:200; align-items:center; justify-content:center;">
+  <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:28px; width:100%; max-width:500px; margin:0 24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
+      <h2 style="font-size:18px; font-weight:700;">Edit Certificate</h2>
+      <button onclick="closeModal()" style="background:none; border:none; color:var(--text-muted); font-size:20px; cursor:pointer;">✕</button>
+    </div>
+    <input type="hidden" id="editOriginalId">
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Certificate ID *</label>
+        <input type="text" class="form-input" id="editId">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Holder Name *</label>
+        <input type="text" class="form-input" id="editName">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Course / Programme *</label>
+      <input type="text" class="form-input" id="editCourse">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Issuing Body *</label>
+        <input type="text" class="form-input" id="editIssuer">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Issue Date *</label>
+        <input type="date" class="form-input" id="editDate">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Grade / Status</label>
+      <input type="text" class="form-input" id="editGrade">
+    </div>
+    <div style="display:flex; gap:12px; margin-top:8px;">
+      <button class="btn btn-primary" onclick="saveEdit()" style="flex:1;">Save Changes</button>
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
